@@ -1,0 +1,5 @@
+.env
+.env.*
+.DB_Store
+*.log
+Tumbs.db
