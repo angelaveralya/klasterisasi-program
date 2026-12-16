@@ -104,13 +104,27 @@ function db_parse_postgres_config(): ?array
         if ($url === null) {
             continue;
         }
-        $parts = parse_url($url);
-        if ($parts === false || empty($parts['host'])) {
-            continue;
-        }
-        $scheme = strtolower($parts['scheme'] ?? '');
-        if ($scheme !== '' && !in_array($scheme, ['postgres', 'postgresql'], true)) {
-            continue;
+        $url = trim($url);
+        $parts = null;
+        if (preg_match('#^postgres(?:ql)?://([^:]+):(.*)@([^/@:?]+)(?::(\d+))?/([^?]*)(?:\?(.*))?$#i', $url, $m)) {
+            $parts = [
+                'scheme' => 'postgresql',
+                'user' => $m[1],
+                'pass' => $m[2],
+                'host' => $m[3],
+                'port' => $m[4] !== '' ? (int)$m[4] : 5432,
+                'path' => '/' . $m[5],
+                'query' => $m[6] ?? '',
+            ];
+        } else {
+            $parts = @parse_url($url);
+            if (
+                $parts === false ||
+                empty($parts['host']) ||
+                !preg_match('/^postgres(?:ql)?$/i', (string)($parts['scheme'] ?? ''))
+            ) {
+                continue;
+            }
         }
 
         $queryParams = [];
@@ -243,6 +257,14 @@ function db_connect(): DbConnection
         } catch (Throwable $e) {
             die('Koneksi database Supabase gagal: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
         }
+    }
+
+    if (db_env('VERCEL') !== null || db_env('VERCEL_ENV') !== null) {
+        $hasRawUrl = (db_env('POSTGRES_URL') !== null || db_env('DATABASE_URL') !== null);
+        if ($hasRawUrl) {
+            die('Format environment variable POSTGRES_URL / DATABASE_URL tidak valid. Pastikan formatnya postgresql://user:password@host:6543/postgres?sslmode=require');
+        }
+        die('Environment variable POSTGRES_URL belum terbaca di Vercel. Pastikan POSTGRES_URL sudah disimpan di Settings -> Environment Variables (Production) lalu lakukan Redeploy.');
     }
 
     $host = db_env('DB_HOST', 'localhost');
