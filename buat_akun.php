@@ -18,21 +18,21 @@ $akun = [
 ];
 
 foreach ($akun as $data) {
-    $cek = mysqli_prepare($conn, "SELECT id_user FROM users WHERE username = ?");
-    mysqli_stmt_bind_param($cek, "s", $data['username']);
-    mysqli_stmt_execute($cek);
-    mysqli_stmt_store_result($cek);
+    $cek = db_prepare($conn, "SELECT id_user FROM users WHERE username = ?");
+    db_bind_param($cek, "s", $data['username']);
+    db_execute($cek);
+    db_stmt_store_result($cek);
 
-    if (mysqli_stmt_num_rows($cek) == 0) {
+    if (db_stmt_num_rows($cek) == 0) {
         $hash = password_hash($data['password'], PASSWORD_DEFAULT);
 
-        $stmt = mysqli_prepare(
+        $stmt = db_prepare(
             $conn,
             "INSERT INTO users (nama, username, password, role)
              VALUES (?, ?, ?, ?)"
         );
 
-        mysqli_stmt_bind_param(
+        db_bind_param(
             $stmt,
             "ssss",
             $data['nama'],
@@ -41,7 +41,7 @@ foreach ($akun as $data) {
             $data['role']
         );
 
-        mysqli_stmt_execute($stmt);
+        db_execute($stmt);
         echo "Akun " . $data['username'] . " berhasil dibuat.<br>";
     } else {
         echo "Akun " . $data['username'] . " sudah tersedia.<br>";

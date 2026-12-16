@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'user') {
@@ -16,7 +17,7 @@ $tahunAkhir = 2025;
 /* AMBIL DATA POLSEK DAN JUMLAH PERKARA */
 $polsek = [];
 
-$queryPolsek = mysqli_query($conn, "
+$queryPolsek = db_query($conn, "
     SELECT
         p.id_polsek,
         p.nama_polsek,
@@ -32,10 +33,10 @@ $queryPolsek = mysqli_query($conn, "
 ");
 
 if (!$queryPolsek) {
-    die("Gagal mengambil data Polsek: " . mysqli_error($conn));
+    die("Gagal mengambil data Polsek: " . db_error($conn));
 }
 
-while ($row = mysqli_fetch_assoc($queryPolsek)) {
+while ($row = db_fetch_assoc($queryPolsek)) {
     $polsek[(int)$row['id_polsek']] = [
         'id' => (int)$row['id_polsek'],
         'nama' => $row['nama_polsek'],
@@ -46,7 +47,7 @@ while ($row = mysqli_fetch_assoc($queryPolsek)) {
 }
 
 /* AMBIL HASIL KLASTERISASI */
-$queryCluster = mysqli_query($conn, "
+$queryCluster = db_query($conn, "
     SELECT id_polsek, klaster
     FROM hasil_klasterisasi
     WHERE tahun_awal = $tahunAwal
@@ -54,10 +55,10 @@ $queryCluster = mysqli_query($conn, "
 ");
 
 if (!$queryCluster) {
-    die("Gagal mengambil hasil klasterisasi: " . mysqli_error($conn));
+    die("Gagal mengambil hasil klasterisasi: " . db_error($conn));
 }
 
-while ($row = mysqli_fetch_assoc($queryCluster)) {
+while ($row = db_fetch_assoc($queryCluster)) {
     $id = (int)$row['id_polsek'];
 
     if (isset($polsek[$id])) {

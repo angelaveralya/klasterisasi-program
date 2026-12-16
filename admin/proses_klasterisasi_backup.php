@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (
@@ -13,7 +14,7 @@ if (
 
 require_once '../config/database.php';
 
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+db_set_strict($conn, true);
 
 $pesan = '';
 $error = '';
@@ -384,11 +385,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
             ORDER BY id_polsek
         ";
 
-        $result = mysqli_query($conn, $query);
+        $result = db_query($conn, $query);
 
         $dataDB = [];
 
-        while ($row = mysqli_fetch_assoc($result)) {
+        while ($row = db_fetch_assoc($result)) {
             $dataDB[] = $row;
         }
 
@@ -445,18 +446,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
         }
 
         // Simpan hasil ke database dengan transaksi
-        mysqli_begin_transaction($conn);
+        db_begin_transaction($conn);
 
         try {
-            $stmt = mysqli_prepare($conn, "
-                INSERT INTO hasil_klasterisasi
-                    (id_polsek, tahun_awal, tahun_akhir, klaster, kategori_risiko)
-                VALUES (?, ?, ?, ?, 'Belum ditetapkan')
-                ON DUPLICATE KEY UPDATE
-                    klaster = VALUES(klaster),
-                    kategori_risiko = VALUES(kategori_risiko),
-                    tanggal_proses = CURRENT_TIMESTAMP
-            ");
+            $stmt = db_prepare($conn, db_upsert_sql($conn, 'hasil_klasterisasi', ['id_polsek', 'tahun_awal', 'tahun_akhir', 'klaster', 'kategori_risiko'], ['id_polsek', 'tahun_awal', 'tahun_akhir'], ['klaster', 'kategori_risiko'], ['tanggal_proses = CURRENT_TIMESTAMP'], ['kategori_risiko' => "'Belum ditetapkan'"]));
 
             foreach ($hasil as $row) {
                 $id = $row['id_polsek'];
@@ -464,7 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
                 $akhir = $tahunAkhir;
                 $cluster = $row['cluster'];
 
-                mysqli_stmt_bind_param(
+                db_bind_param(
                     $stmt,
                     'iiii',
                     $id,
@@ -473,16 +466,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
                     $cluster
                 );
 
-                mysqli_stmt_execute($stmt);
+                db_execute($stmt);
             }
 
-            mysqli_stmt_close($stmt);
-            mysqli_commit($conn);
+            db_stmt_close($stmt);
+            db_commit($conn);
 
             $pesan = 'Proses K-Means berhasil. Hasil klaster telah disimpan ke database.';
 
         } catch (Throwable $e) {
-            mysqli_rollback($conn);
+            db_rollback($conn);
             throw $e;
         }
 
@@ -496,17 +489,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
 
 // Statistik jumlah data sumber
 $totalPolsek = 0;
-$cekData = mysqli_query(
+$cekData = db_query(
     $conn,
     "SELECT COUNT(*) AS total FROM polsek"
 );
 
 if ($cekData) {
-    $totalPolsek = (int)mysqli_fetch_assoc($cekData)['total'];
+    $totalPolsek = (int)db_fetch_assoc($cekData)['total'];
 }
 
 // Hasil terakhir di database
-$hasilTersimpan = mysqli_query($conn, "
+$hasilTersimpan = db_query($conn, "
     SELECT
         p.nama_polsek,
         h.klaster,
@@ -1038,11 +1031,11 @@ tr:hover td {
 
                 <tbody>
 
-                    <?php if (mysqli_num_rows($hasilTersimpan) > 0): ?>
+                    <?php if (db_num_rows($hasilTersimpan) > 0): ?>
 
                         <?php $no = 1; ?>
 
-                        <?php while ($row = mysqli_fetch_assoc($hasilTersimpan)): ?>
+                        <?php while ($row = db_fetch_assoc($hasilTersimpan)): ?>
 
                         <tr>
                             <td><?= $no++ ?></td>

@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 require_once __DIR__ . '/../config/database.php';
@@ -88,14 +89,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $password_hash = password_hash($password, PASSWORD_DEFAULT);
 
-                $stmt = mysqli_prepare($conn, "
+                $stmt = db_prepare($conn, "
                     INSERT INTO users (nama, username, password, role)
                     VALUES (?, ?, ?, ?)
                 ");
 
                 if ($stmt) {
 
-                    mysqli_stmt_bind_param(
+                    db_bind_param(
                         $stmt,
                         "ssss",
                         $nama,
@@ -104,14 +105,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $role
                     );
 
-                    if (mysqli_stmt_execute($stmt)) {
+                    if (db_execute($stmt)) {
 
                         $pesan = 'Akun pengguna berhasil ditambahkan.';
                         $jenis_pesan = 'success';
 
                     } else {
 
-                        if (mysqli_errno($conn) == 1062) {
+                        if (db_is_duplicate_error($conn)) {
                             $pesan = 'Username sudah digunakan. Silakan gunakan username lain.';
                         } else {
                             $pesan = 'Akun gagal ditambahkan. Periksa kembali data.';
@@ -120,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $jenis_pesan = 'error';
                     }
 
-                    mysqli_stmt_close($stmt);
+                    db_stmt_close($stmt);
 
                 } else {
 
@@ -149,18 +150,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             } else {
 
-                $stmt = mysqli_prepare(
+                $stmt = db_prepare(
                     $conn,
                     "DELETE FROM users WHERE id_user = ?"
                 );
 
                 if ($stmt) {
 
-                    mysqli_stmt_bind_param($stmt, "i", $id_hapus);
+                    db_bind_param($stmt, "i", $id_hapus);
 
-                    if (mysqli_stmt_execute($stmt)) {
+                    if (db_execute($stmt)) {
 
-                        if (mysqli_stmt_affected_rows($stmt) > 0) {
+                        if (db_stmt_affected_rows($stmt) > 0) {
                             $pesan = 'Akun pengguna berhasil dihapus.';
                             $jenis_pesan = 'success';
                         } else {
@@ -174,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $jenis_pesan = 'error';
                     }
 
-                    mysqli_stmt_close($stmt);
+                    db_stmt_close($stmt);
 
                 } else {
 
@@ -189,26 +190,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ========================================
 // 4. MENGAMBIL STATISTIK PENGGUNA
 // ========================================
-$q_total = mysqli_query($conn, "
+$q_total = db_query($conn, "
     SELECT COUNT(*) AS total FROM users
 ");
 
-$q_admin = mysqli_query($conn, "
+$q_admin = db_query($conn, "
     SELECT COUNT(*) AS total FROM users WHERE role = 'admin'
 ");
 
-$q_user = mysqli_query($conn, "
+$q_user = db_query($conn, "
     SELECT COUNT(*) AS total FROM users WHERE role = 'user'
 ");
 
-$total_pengguna = (int)mysqli_fetch_assoc($q_total)['total'];
-$total_admin = (int)mysqli_fetch_assoc($q_admin)['total'];
-$total_user = (int)mysqli_fetch_assoc($q_user)['total'];
+$total_pengguna = (int)db_fetch_assoc($q_total)['total'];
+$total_admin = (int)db_fetch_assoc($q_admin)['total'];
+$total_user = (int)db_fetch_assoc($q_user)['total'];
 
 // ========================================
 // 5. DAFTAR PENGGUNA
 // ========================================
-$daftar_user = mysqli_query($conn, "
+$daftar_user = db_query($conn, "
     SELECT id_user, nama, username, role, created_at
     FROM users
     ORDER BY id_user DESC
@@ -666,11 +667,11 @@ tr:hover td {
 
                 <tbody>
 
-                    <?php if (mysqli_num_rows($daftar_user) > 0): ?>
+                    <?php if (db_num_rows($daftar_user) > 0): ?>
 
                         <?php $no = 1; ?>
 
-                        <?php while ($user = mysqli_fetch_assoc($daftar_user)): ?>
+                        <?php while ($user = db_fetch_assoc($daftar_user)): ?>
 
                             <tr>
 

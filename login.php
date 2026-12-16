@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/config/bootstrap.php';
 session_start();
 require_once 'config/database.php';
 
@@ -9,18 +10,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    $stmt = mysqli_prepare(
+    $stmt = db_prepare(
         $conn,
         "SELECT id_user, nama, username, password, role
          FROM users WHERE username = ?"
     );
 
     if ($stmt) {
-        mysqli_stmt_bind_param($stmt, "s", $username);
-        mysqli_stmt_execute($stmt);
+        db_bind_param($stmt, "s", $username);
+        db_execute($stmt);
 
-        $result = mysqli_stmt_get_result($stmt);
-        $user = mysqli_fetch_assoc($result);
+        $result = db_stmt_get_result($stmt);
+        $user = db_fetch_assoc($result);
 
         if ($user && password_verify($password, $user['password'])) {
             session_regenerate_id(true);
@@ -40,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Username atau password salah!';
         }
 
-        mysqli_stmt_close($stmt);
+        db_stmt_close($stmt);
     } else {
         $error = 'Terjadi kesalahan. Silakan coba kembali.';
     }

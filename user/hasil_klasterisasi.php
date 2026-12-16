@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'user') {
@@ -13,7 +14,7 @@ $tahunAwal = 2024;
 $tahunAkhir = 2025;
 
 /* MENGAMBIL DATA HASIL KLASTERISASI */
-$query = mysqli_query($conn, "
+$query = db_query($conn, "
     SELECT
         p.id_polsek,
         p.nama_polsek,
@@ -37,11 +38,11 @@ $query = mysqli_query($conn, "
 ");
 
 if (!$query) {
-    die("Gagal mengambil hasil klasterisasi: " . mysqli_error($conn));
+    die("Gagal mengambil hasil klasterisasi: " . db_error($conn));
 }
 
 $dataHasil = [];
-while ($row = mysqli_fetch_assoc($query)) {
+while ($row = db_fetch_assoc($query)) {
     $row['perkara_2024'] = (int)$row['perkara_2024'];
     $row['perkara_2025'] = (int)$row['perkara_2025'];
     $row['klaster'] = (int)$row['klaster'];

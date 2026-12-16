@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 require_once __DIR__ . '/../config/database.php';
@@ -21,11 +22,11 @@ $tahun_akhir = 2025;
 // =====================================
 
 // Jumlah Polsek
-$q_polsek = mysqli_query($conn, "SELECT COUNT(*) AS total FROM polsek");
-$total_polsek = (int) mysqli_fetch_assoc($q_polsek)['total'];
+$q_polsek = db_query($conn, "SELECT COUNT(*) AS total FROM polsek");
+$total_polsek = (int) db_fetch_assoc($q_polsek)['total'];
 
 // Total data perkara periode 2024-2025
-$q_perkara = mysqli_query($conn, "
+$q_perkara = db_query($conn, "
     SELECT
         COUNT(*) AS jumlah_data,
         COALESCE(SUM(jumlah_perkara), 0) AS total_perkara
@@ -33,30 +34,30 @@ $q_perkara = mysqli_query($conn, "
     WHERE tahun BETWEEN 2024 AND 2025
 ");
 
-$data_perkara = mysqli_fetch_assoc($q_perkara);
+$data_perkara = db_fetch_assoc($q_perkara);
 $total_data = (int) $data_perkara['jumlah_data'];
 $total_perkara = (int) $data_perkara['total_perkara'];
 
 // Jumlah hasil klasterisasi
-$q_hasil = mysqli_query($conn, "
+$q_hasil = db_query($conn, "
     SELECT COUNT(*) AS total
     FROM hasil_klasterisasi
     WHERE tahun_awal = 2024 AND tahun_akhir = 2025
 ");
 
-$total_hasil = (int) mysqli_fetch_assoc($q_hasil)['total'];
+$total_hasil = (int) db_fetch_assoc($q_hasil)['total'];
 
 // Jumlah cluster
-$q_cluster = mysqli_query($conn, "
+$q_cluster = db_query($conn, "
     SELECT COUNT(DISTINCT klaster) AS total
     FROM hasil_klasterisasi
     WHERE tahun_awal = 2024 AND tahun_akhir = 2025
 ");
 
-$total_cluster = (int) mysqli_fetch_assoc($q_cluster)['total'];
+$total_cluster = (int) db_fetch_assoc($q_cluster)['total'];
 
 // Ringkasan anggota setiap cluster
-$q_ringkasan = mysqli_query($conn, "
+$q_ringkasan = db_query($conn, "
     SELECT
         klaster,
         COUNT(*) AS jumlah
@@ -67,7 +68,7 @@ $q_ringkasan = mysqli_query($conn, "
 ");
 
 // Daftar hasil klasterisasi
-$q_daftar = mysqli_query($conn, "
+$q_daftar = db_query($conn, "
     SELECT
         p.nama_polsek,
         h.klaster,
@@ -636,7 +637,7 @@ tr:hover td {
 
                     <?php if ($total_hasil > 0): ?>
 
-                        <?php while ($cluster = mysqli_fetch_assoc($q_ringkasan)): ?>
+                        <?php while ($cluster = db_fetch_assoc($q_ringkasan)): ?>
 
                             <?php
                             $jumlah = (int)$cluster['jumlah'];
@@ -726,11 +727,11 @@ tr:hover td {
 
                         <tbody>
 
-                        <?php if (mysqli_num_rows($q_daftar) > 0): ?>
+                        <?php if (db_num_rows($q_daftar) > 0): ?>
 
                             <?php $no = 1; ?>
 
-                            <?php while ($row = mysqli_fetch_assoc($q_daftar)): ?>
+                            <?php while ($row = db_fetch_assoc($q_daftar)): ?>
 
                                 <tr>
                                     <td><?= $no++ ?></td>

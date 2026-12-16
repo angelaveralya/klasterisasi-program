@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (
@@ -13,7 +14,7 @@ if (
 
 require_once '../config/database.php';
 
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+db_set_strict($conn, true);
 
 if (empty($_SESSION['detail_token'])) {
     $_SESSION['detail_token'] = bin2hex(random_bytes(32));
@@ -147,7 +148,7 @@ function validasiTotal($conn, $rows) {
         $tahun = $item['tahun'];
         $total = $item['total'];
 
-        $stmt = mysqli_prepare($conn, "
+        $stmt = db_prepare($conn, "
             SELECT j.jumlah_perkara
             FROM jumlah_perkara j
             JOIN polsek p ON p.id_polsek = j.id_polsek
@@ -155,13 +156,13 @@ function validasiTotal($conn, $rows) {
             AND j.tahun = ?
         ");
 
-        mysqli_stmt_bind_param($stmt, 'si', $nama, $tahun);
-        mysqli_stmt_execute($stmt);
+        db_bind_param($stmt, 'si', $nama, $tahun);
+        db_execute($stmt);
 
-        $result = mysqli_stmt_get_result($stmt);
-        $data = mysqli_fetch_assoc($result);
+        $result = db_stmt_get_result($stmt);
+        $data = db_fetch_assoc($result);
 
-        mysqli_stmt_close($stmt);
+        db_stmt_close($stmt);
 
         if (!$data) {
             throw new Exception(
@@ -278,14 +279,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
             validasiTotal($conn, $preview['waktu']);
 
             // Ambil daftar Polsek dari database
-            $lookup = mysqli_query(
+            $lookup = db_query(
                 $conn,
                 "SELECT id_polsek, nama_polsek FROM polsek"
             );
 
             $map = [];
 
-            while ($p = mysqli_fetch_assoc($lookup)) {
+            while ($p = db_fetch_assoc($lookup)) {
                 $namaKunci = strtolower(trim($p['nama_polsek']));
                 $map[$namaKunci] = (int)$p['id_polsek'];
             }
@@ -297,22 +298,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
             }
 
             // Mulai transaksi database
-            mysqli_begin_transaction($conn);
+            db_begin_transaction($conn);
             $transaksiDimulai = true;
 
             // Hapus data detail lama
-            mysqli_query(
+            db_query(
                 $conn,
                 "DELETE FROM detail_jenis_kejahatan"
             );
 
-            mysqli_query(
+            db_query(
                 $conn,
                 "DELETE FROM detail_waktu_kejadian"
             );
 
             // Simpan Jenis Kejahatan
-            $stmtJenis = mysqli_prepare($conn, "
+            $stmtJenis = db_prepare($conn, "
                 INSERT INTO detail_jenis_kejahatan
                 (id_polsek, tahun, nama_jenis, jumlah_perkara)
                 VALUES (?, ?, ?, ?)
@@ -332,7 +333,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
                     );
                 }
 
-                mysqli_stmt_bind_param(
+                db_bind_param(
                     $stmtJenis,
                     'iisi',
                     $id,
@@ -341,13 +342,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
                     $jumlah
                 );
 
-                mysqli_stmt_execute($stmtJenis);
+                db_execute($stmtJenis);
             }
 
-            mysqli_stmt_close($stmtJenis);
+            db_stmt_close($stmtJenis);
 
             // Simpan Waktu Kejadian
-            $stmtWaktu = mysqli_prepare($conn, "
+            $stmtWaktu = db_prepare($conn, "
                 INSERT INTO detail_waktu_kejadian
                 (id_polsek, tahun, rentang_waktu, jumlah_perkara)
                 VALUES (?, ?, ?, ?)
@@ -367,7 +368,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
                     );
                 }
 
-                mysqli_stmt_bind_param(
+                db_bind_param(
                     $stmtWaktu,
                     'iisi',
                     $id,
@@ -376,13 +377,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
                     $jumlah
                 );
 
-                mysqli_stmt_execute($stmtWaktu);
+                db_execute($stmtWaktu);
             }
 
-            mysqli_stmt_close($stmtWaktu);
+            db_stmt_close($stmtWaktu);
 
             // Simpan seluruh perubahan
-            mysqli_commit($conn);
+            db_commit($conn);
             $transaksiDimulai = false;
 
             unset($_SESSION['detail_preview']);
@@ -394,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
         } catch (Throwable $e) {
 
             if ($transaksiDimulai) {
-                mysqli_rollback($conn);
+                db_rollback($conn);
             }
 
             $error = 'Import gagal: ' . $e->getMessage();
@@ -403,15 +404,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm'])) {
 }
 
 // Statistik data detail
-$total_jenis = mysqli_fetch_assoc(
-    mysqli_query(
+$total_jenis = db_fetch_assoc(
+    db_query(
         $conn,
         "SELECT COUNT(*) AS total FROM detail_jenis_kejahatan"
     )
 )['total'] ?? 0;
 
-$total_waktu = mysqli_fetch_assoc(
-    mysqli_query(
+$total_waktu = db_fetch_assoc(
+    db_query(
         $conn,
         "SELECT COUNT(*) AS total FROM detail_waktu_kejadian"
     )

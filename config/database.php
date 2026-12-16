@@ -1,13 +1,5 @@
-
 <?php
-$host = "localhost";
-$user = "root";
-$pass = "";
-$db   = "db_klasterisasi";
 
-$conn = mysqli_connect($host, $user, $pass, $db);
+require_once __DIR__ . '/bootstrap.php';
 
-if (!$conn) {
-    die("Koneksi database gagal: " . mysqli_connect_error());
-}
-?>
+$conn = db_connect();

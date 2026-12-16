@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 require_once __DIR__ . '/../config/database.php';
@@ -39,7 +40,7 @@ function angka($value) {
 // ========================================
 // 3. MENGAMBIL DATA HASIL KLASTERISASI
 // ========================================
-$query = mysqli_query($conn, "
+$query = db_query($conn, "
     SELECT
         h.id_polsek,
         h.klaster,
@@ -84,7 +85,7 @@ $query = mysqli_query($conn, "
 ");
 
 if (!$query) {
-    die("Gagal mengambil data hasil klasterisasi: " . e(mysqli_error($conn)));
+    die("Gagal mengambil data hasil klasterisasi: " . e(db_error($conn)));
 }
 
 // ========================================
@@ -97,7 +98,7 @@ $total_cluster = [];
 $total_perkara_2024 = 0;
 $total_perkara_2025 = 0;
 
-while ($row = mysqli_fetch_assoc($query)) {
+while ($row = db_fetch_assoc($query)) {
 
     $daftar_hasil[] = $row;
 

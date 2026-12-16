@@ -1,0 +1,45 @@
+FROM php:8.3-apache
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpq-dev \
+    && docker-php-ext-install pdo_pgsql pgsql mysqli opcache \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN a2enmod rewrite headers
+
+RUN { \
+        echo 'output_buffering = 4096'; \
+        echo 'auto_prepend_file = /var/www/html/config/bootstrap.php'; \
+        echo 'upload_max_filesize = 10M'; \
+        echo 'post_max_size = 12M'; \
+        echo 'memory_limit = 256M'; \
+        echo 'display_errors = Off'; \
+        echo 'log_errors = On'; \
+        echo 'error_log = /dev/stderr'; \
+        echo 'date.timezone = Asia/Makassar'; \
+    } > /usr/local/etc/php/conf.d/app.ini
+
+RUN { \
+        echo 'ServerName localhost'; \
+        echo 'DirectoryIndex index.php index.html'; \
+        echo 'AddType application/geo+json .geojson'; \
+        echo '<FilesMatch "\.(sql|env|ini|log|sh)$">'; \
+        echo '    Require all denied'; \
+        echo '</FilesMatch>'; \
+        echo '<Files "Dockerfile.vercel">'; \
+        echo '    Require all denied'; \
+        echo '</Files>'; \
+        echo '<Directory /var/www/html/config>'; \
+        echo '    Require all denied'; \
+        echo '</Directory>'; \
+    } > /etc/apache2/conf-available/app-security.conf \
+    && a2enconf app-security
+
+WORKDIR /var/www/html
+COPY . /var/www/html/
+
+RUN chown -R www-data:www-data /var/www/html
+
+EXPOSE 80
+
+CMD ["sh", "-c", "PORT=${PORT:-80}; sed -i \"s/Listen 80/Listen ${PORT}/\" /etc/apache2/ports.conf; sed -i \"s/<VirtualHost \\*:80>/<VirtualHost *:${PORT}>/\" /etc/apache2/sites-available/000-default.conf; exec apache2-foreground"]

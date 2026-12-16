@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (
@@ -121,14 +122,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload_csv'])) {
                     // Pastikan seluruh kombinasi Polsek dan tahun tersedia
                     $expectedKeys = [];
 
-                    $polsekQuery = mysqli_query(
+                    $polsekQuery = db_query(
                         $conn,
                         "SELECT nama_polsek FROM polsek"
                     );
 
                     $namaPolsekDB = [];
 
-                    while ($p = mysqli_fetch_assoc($polsekQuery)) {
+                    while ($p = db_fetch_assoc($polsekQuery)) {
                         $namaPolsekDB[] = $p['nama_polsek'];
                     }
 
@@ -173,27 +174,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_import'])) {
     } else {
         $rows = $_SESSION['import_preview'];
 
-        $lookup = mysqli_query(
+        $lookup = db_query(
             $conn,
             "SELECT id_polsek, nama_polsek FROM polsek"
         );
 
         $map = [];
 
-        while ($p = mysqli_fetch_assoc($lookup)) {
+        while ($p = db_fetch_assoc($lookup)) {
             $map[$p['nama_polsek']] = (int)$p['id_polsek'];
         }
 
-        mysqli_begin_transaction($conn);
+        db_begin_transaction($conn);
 
         try {
-            $stmt = mysqli_prepare($conn, "
-                INSERT INTO jumlah_perkara
-                    (id_polsek, tahun, jumlah_perkara)
-                VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE
-                    jumlah_perkara = VALUES(jumlah_perkara)
-            ");
+            $stmt = db_prepare($conn, db_upsert_sql($conn, 'jumlah_perkara', ['id_polsek', 'tahun', 'jumlah_perkara'], ['id_polsek', 'tahun'], ['jumlah_perkara']));
 
             foreach ($rows as $r) {
                 if (!isset($map[$r['nama_polsek']])) {
@@ -204,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_import'])) {
                 $tahun = $r['tahun'];
                 $jumlah = $r['jumlah_perkara'];
 
-                mysqli_stmt_bind_param(
+                db_bind_param(
                     $stmt,
                     'iii',
                     $id,
@@ -212,13 +207,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_import'])) {
                     $jumlah
                 );
 
-                if (!mysqli_stmt_execute($stmt)) {
+                if (!db_execute($stmt)) {
                     throw new Exception('Gagal menyimpan data.');
                 }
             }
 
-            mysqli_stmt_close($stmt);
-            mysqli_commit($conn);
+            db_stmt_close($stmt);
+            db_commit($conn);
 
             unset($_SESSION['import_preview']);
 
@@ -226,19 +221,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_import'])) {
             $pesan = 'Berhasil mengimpor 24 data jumlah perkara.';
 
         } catch (Throwable $e) {
-            mysqli_rollback($conn);
+            db_rollback($conn);
             $error = 'Import gagal: ' . $e->getMessage();
         }
     }
 }
 
 // Statistik data
-$total_data = mysqli_fetch_assoc(
-    mysqli_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara")
+$total_data = db_fetch_assoc(
+    db_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara")
 )['total'] ?? 0;
 
-$total_polsek = mysqli_fetch_assoc(
-    mysqli_query($conn, "SELECT COUNT(*) AS total FROM polsek")
+$total_polsek = db_fetch_assoc(
+    db_query($conn, "SELECT COUNT(*) AS total FROM polsek")
 )['total'] ?? 0;
 
 ?>

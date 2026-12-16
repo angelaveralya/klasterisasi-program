@@ -18,7 +18,7 @@ $totalCluster = 0;
 $dataPeta = [];
 
 /* MENGAMBIL DATA POLSEK, PERKARA, DAN HASIL KLASTER */
-$query = mysqli_query($conn, "
+$query = db_query($conn, "
     SELECT
         p.id_polsek,
         p.nama_polsek,
@@ -40,7 +40,7 @@ $query = mysqli_query($conn, "
 ");
 
 if ($query) {
-    while ($row = mysqli_fetch_assoc($query)) {
+    while ($row = db_fetch_assoc($query)) {
 
         $row['id_polsek'] = (int)$row['id_polsek'];
         $row['perkara_2024'] = (int)$row['perkara_2024'];

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 require_once __DIR__ . '/../config/database.php';
@@ -156,14 +157,14 @@ if (
                         // ========================================
                         // 5. VALIDASI KECOCOKAN DATABASE
                         // ========================================
-                        $hasil_polsek = mysqli_query(
+                        $hasil_polsek = db_query(
                             $conn,
                             "SELECT id_polsek, nama_polsek FROM polsek"
                         );
 
                         $database_polsek = [];
 
-                        while ($row = mysqli_fetch_assoc($hasil_polsek)) {
+                        while ($row = db_fetch_assoc($hasil_polsek)) {
                             $database_polsek[(int)$row['id_polsek']] =
                                 trim($row['nama_polsek']);
                         }
@@ -225,16 +226,11 @@ if (
 
         try {
 
-            mysqli_begin_transaction($conn);
+            db_begin_transaction($conn);
 
-            $sql = "INSERT INTO hasil_klasterisasi
-                    (id_polsek, tahun_awal, tahun_akhir, klaster, kategori_risiko)
-                    VALUES (?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                    klaster = VALUES(klaster),
-                    kategori_risiko = VALUES(kategori_risiko)";
+            $sql = db_upsert_sql($conn, 'hasil_klasterisasi', ['id_polsek', 'tahun_awal', 'tahun_akhir', 'klaster', 'kategori_risiko'], ['id_polsek', 'tahun_awal', 'tahun_akhir'], ['klaster', 'kategori_risiko']);
 
-            $stmt = mysqli_prepare($conn, $sql);
+            $stmt = db_prepare($conn, $sql);
 
             if (!$stmt) {
                 throw new Exception("Gagal menyiapkan query database.");
@@ -254,7 +250,7 @@ if (
             // 6.2 MENGAMBIL JUMLAH PERKARA
             // DARI DATABASE
             // ========================================
-            $queryProfil = mysqli_query($conn, "
+            $queryProfil = db_query($conn, "
                 SELECT id_polsek, perkara_2024, perkara_2025
                 FROM view_fitur_kmeans
             ");
@@ -269,7 +265,7 @@ if (
                 3 => ['total' => 0, 'jumlah' => 0]
             ];
 
-            while ($row = mysqli_fetch_assoc($queryProfil)) {
+            while ($row = db_fetch_assoc($queryProfil)) {
 
                 $id = (int)$row['id_polsek'];
 
@@ -336,7 +332,7 @@ if (
                 $cluster = (int)$item['cluster'];
                 $kategori = $kategoriRisiko[$cluster];
 
-                mysqli_stmt_bind_param(
+                db_bind_param(
                     $stmt,
                     "iiiis",
                     $id,
@@ -346,14 +342,14 @@ if (
                     $kategori
                 );
 
-                if (!mysqli_stmt_execute($stmt)) {
+                if (!db_execute($stmt)) {
                     throw new Exception("Gagal menyimpan hasil klasterisasi.");
                 }
             }
 
-            mysqli_stmt_close($stmt);
+            db_stmt_close($stmt);
 
-            mysqli_commit($conn);
+            db_commit($conn);
 
             unset($_SESSION['preview_cluster']);
 
@@ -362,7 +358,7 @@ if (
 
         } catch (Throwable $e) {
 
-            mysqli_rollback($conn);
+            db_rollback($conn);
 
             $pesan = "Import gagal. Transaksi dibatalkan. Periksa kembali database.";
             $jenis_pesan = "error";

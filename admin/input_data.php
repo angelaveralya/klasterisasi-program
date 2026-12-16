@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (
@@ -43,30 +44,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
 
         // Pastikan Polsek tersedia
-        $cek = mysqli_prepare(
+        $cek = db_prepare(
             $conn,
             "SELECT id_polsek FROM polsek WHERE id_polsek = ?"
         );
 
-        mysqli_stmt_bind_param($cek, "i", $id_polsek_pilih);
-        mysqli_stmt_execute($cek);
-        $hasil_cek = mysqli_stmt_get_result($cek);
+        db_bind_param($cek, "i", $id_polsek_pilih);
+        db_execute($cek);
+        $hasil_cek = db_stmt_get_result($cek);
 
-        if (mysqli_num_rows($hasil_cek) === 0) {
+        if (db_num_rows($hasil_cek) === 0) {
 
             $error = 'Polsek yang dipilih tidak ditemukan.';
 
         } else {
 
-            $stmt = mysqli_prepare($conn, "
-                INSERT INTO jumlah_perkara
-                    (id_polsek, tahun, jumlah_perkara)
-                VALUES (?, ?, ?)
-                ON DUPLICATE KEY UPDATE
-                    jumlah_perkara = VALUES(jumlah_perkara)
-            ");
+            $stmt = db_prepare($conn, db_upsert_sql($conn, 'jumlah_perkara', ['id_polsek', 'tahun', 'jumlah_perkara'], ['id_polsek', 'tahun'], ['jumlah_perkara']));
 
-            mysqli_stmt_bind_param(
+            db_bind_param(
                 $stmt,
                 "iii",
                 $id_polsek_pilih,
@@ -74,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $jumlah
             );
 
-            if (mysqli_stmt_execute($stmt)) {
+            if (db_execute($stmt)) {
 
                 $pesan = 'Data jumlah perkara berhasil disimpan.';
 
@@ -87,15 +82,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Data gagal disimpan. Silakan periksa kembali.';
             }
 
-            mysqli_stmt_close($stmt);
+            db_stmt_close($stmt);
         }
 
-        mysqli_stmt_close($cek);
+        db_stmt_close($cek);
     }
 }
 
 // Daftar Polsek
-$daftar_polsek = mysqli_query(
+$daftar_polsek = db_query(
     $conn,
     "SELECT id_polsek, kode_polsek, nama_polsek
      FROM polsek
@@ -103,7 +98,7 @@ $daftar_polsek = mysqli_query(
 );
 
 // Data perkara tersimpan
-$data = mysqli_query($conn, "
+$data = db_query($conn, "
     SELECT
         p.nama_polsek,
         j.tahun,
@@ -114,16 +109,16 @@ $data = mysqli_query($conn, "
 ");
 
 // Statistik
-$total_data = mysqli_fetch_assoc(
-    mysqli_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara")
+$total_data = db_fetch_assoc(
+    db_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara")
 )['total'] ?? 0;
 
-$total_2024 = mysqli_fetch_assoc(
-    mysqli_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara WHERE tahun = 2024")
+$total_2024 = db_fetch_assoc(
+    db_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara WHERE tahun = 2024")
 )['total'] ?? 0;
 
-$total_2025 = mysqli_fetch_assoc(
-    mysqli_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara WHERE tahun = 2025")
+$total_2025 = db_fetch_assoc(
+    db_query($conn, "SELECT COUNT(*) AS total FROM jumlah_perkara WHERE tahun = 2025")
 )['total'] ?? 0;
 ?>
 
@@ -426,7 +421,7 @@ td:nth-child(4) {
                     <select name="id_polsek" required>
                         <option value="">-- Pilih Polsek --</option>
 
-                        <?php while ($p = mysqli_fetch_assoc($daftar_polsek)): ?>
+                        <?php while ($p = db_fetch_assoc($daftar_polsek)): ?>
 
                             <option
                                 value="<?= (int)$p['id_polsek'] ?>"
@@ -508,11 +503,11 @@ td:nth-child(4) {
 
                 <tbody>
 
-                    <?php if (mysqli_num_rows($data) > 0): ?>
+                    <?php if (db_num_rows($data) > 0): ?>
 
                         <?php $no = 1; ?>
 
-                        <?php while ($row = mysqli_fetch_assoc($data)): ?>
+                        <?php while ($row = db_fetch_assoc($data)): ?>
 
                             <tr>
                                 <td><?= $no++ ?></td>

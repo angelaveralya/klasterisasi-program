@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 require_once __DIR__ . '/../config/database.php';
@@ -17,7 +18,7 @@ if (
 $nama_admin = htmlspecialchars($_SESSION['nama'] ?? 'Administrator');
 
 // Mengambil seluruh data Polsek
-$query = mysqli_query($conn, "
+$query = db_query($conn, "
     SELECT
         p.id_polsek,
         p.kode_polsek,
@@ -41,10 +42,10 @@ $query = mysqli_query($conn, "
 ");
 
 if (!$query) {
-    die("Gagal mengambil data Polsek: " . mysqli_error($conn));
+    die("Gagal mengambil data Polsek: " . db_error($conn));
 }
 
-$total_polsek = mysqli_num_rows($query);
+$total_polsek = db_num_rows($query);
 
 function angka($nilai) {
     return number_format((int)$nilai, 0, ',', '.');
@@ -394,7 +395,7 @@ tr:hover td {
 
                             <?php $no = 1; ?>
 
-                            <?php while ($row = mysqli_fetch_assoc($query)): ?>
+                            <?php while ($row = db_fetch_assoc($query)): ?>
 
                                 <tr>
                                     <td><?= $no++ ?></td>

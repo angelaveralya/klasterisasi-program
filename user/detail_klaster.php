@@ -1,5 +1,6 @@
 
 <?php
+require_once __DIR__ . '/../config/bootstrap.php';
 session_start();
 
 if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'user') {
@@ -32,7 +33,7 @@ function aman($nilai) {
 |--------------------------------------------------------------------------
 */
 
-$queryPolsek = mysqli_query($conn, "
+$queryPolsek = db_query($conn, "
     SELECT
         p.id_polsek,
         p.nama_polsek,
@@ -54,13 +55,13 @@ $queryPolsek = mysqli_query($conn, "
 ");
 
 if (!$queryPolsek) {
-    die("Gagal mengambil data Polsek: " . mysqli_error($conn));
+    die("Gagal mengambil data Polsek: " . db_error($conn));
 }
 
 $polsek = [];
 $clusterMembers = [];
 
-while ($row = mysqli_fetch_assoc($queryPolsek)) {
+while ($row = db_fetch_assoc($queryPolsek)) {
     $id = (int)$row['id_polsek'];
     $cluster = (int)$row['klaster'];
 
@@ -102,7 +103,7 @@ ksort($clusterMembers);
 |--------------------------------------------------------------------------
 */
 
-$queryJenis = mysqli_query($conn, "
+$queryJenis = db_query($conn, "
     SELECT
         id_polsek,
         LOWER(TRIM(nama_jenis)) AS nama_jenis,
@@ -113,12 +114,12 @@ $queryJenis = mysqli_query($conn, "
 ");
 
 if (!$queryJenis) {
-    die("Gagal mengambil detail jenis kejahatan: " . mysqli_error($conn));
+    die("Gagal mengambil detail jenis kejahatan: " . db_error($conn));
 }
 
 $totalJenisGlobal = [];
 
-while ($row = mysqli_fetch_assoc($queryJenis)) {
+while ($row = db_fetch_assoc($queryJenis)) {
     $id = (int)$row['id_polsek'];
     $jenis = trim($row['nama_jenis']);
     $jumlah = (int)$row['jumlah'];
@@ -156,7 +157,7 @@ $jenisUtama = array_slice(
 |--------------------------------------------------------------------------
 */
 
-$queryWaktu = mysqli_query($conn, "
+$queryWaktu = db_query($conn, "
     SELECT
         id_polsek,
         LOWER(TRIM(rentang_waktu)) AS rentang_waktu,
@@ -167,12 +168,12 @@ $queryWaktu = mysqli_query($conn, "
 ");
 
 if (!$queryWaktu) {
-    die("Gagal mengambil detail waktu kejadian: " . mysqli_error($conn));
+    die("Gagal mengambil detail waktu kejadian: " . db_error($conn));
 }
 
 $daftarWaktu = [];
 
-while ($row = mysqli_fetch_assoc($queryWaktu)) {
+while ($row = db_fetch_assoc($queryWaktu)) {
     $id = (int)$row['id_polsek'];
     $waktu = trim($row['rentang_waktu']);
     $jumlah = (int)$row['jumlah'];
