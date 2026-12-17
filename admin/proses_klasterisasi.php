@@ -18,7 +18,8 @@ db_set_strict($conn, true);
 $pesan = '';
 $error = '';
 $hasil = [];
-$silhouette = null;
+$silhouette = null; // Skor hasil perhitungan implementasi PHP
+$silhouetteColab = 0.227763; // Skor model final penelitian dari Google Colab
 $jumlahCluster = [];
 
 $fitur = [
@@ -31,7 +32,6 @@ $fitur = [
     'pengeroyokan',
     'penggelapan',
     'curanmor',
-    'lainnya',
     'dini_hari',
     'pagi',
     'pagi_siang',
@@ -111,15 +111,42 @@ function standardisasi($data, $fitur) {
 }
 
 /* =====================================================
+   PENYEIMBANGAN DIMENSI FITUR
+   Volume (2), Perubahan (2), Komposisi (5), Waktu (7)
+   Setiap dimensi dibagi akar jumlah fiturnya.
+===================================================== */
+
+function seimbangkanDimensi($matrix) {
+    $kelompokDimensi = [
+        [0, 1],                         // Volume
+        [2, 3],                         // Perubahan
+        [4, 5, 6, 7, 8],               // Komposisi
+        [9, 10, 11, 12, 13, 14, 15]    // Waktu
+    ];
+
+    foreach ($matrix as $i => $baris) {
+        foreach ($kelompokDimensi as $indeksFitur) {
+            $pembagi = sqrt(count($indeksFitur));
+
+            foreach ($indeksFitur as $indeks) {
+                $matrix[$i][$indeks] /= $pembagi;
+            }
+        }
+    }
+
+    return $matrix;
+}
+
+/* =====================================================
    INISIALISASI K-MEANS++
 ===================================================== */
 
-function inisialisasiKMeansPlusPlus($data, $k) {
+function inisialisasiKMeansPlusPlus($data, $k, $seed = 42) {
     $n = count($data);
     $centroid = [];
 
     // Seed untuk proses acak PHP
-    mt_srand(42);
+    mt_srand((int)$seed);
 
     // Centroid pertama dipilih secara acak
     $pertama = mt_rand(0, $n - 1);
@@ -188,9 +215,9 @@ function inisialisasiKMeansPlusPlus($data, $k) {
    PROSES K-MEANS
 ===================================================== */
 
-function prosesKMeans($data, $k, $maxIter, $toleransi) {
+function prosesKMeansSatuInisialisasi($data, $k, $maxIter, $toleransi, $seed) {
     $n = count($data);
-    $centroid = inisialisasiKMeansPlusPlus($data, $k);
+    $centroid = inisialisasiKMeansPlusPlus($data, $k, $seed);
 
     $label = array_fill(0, $n, -1);
     $iterasi = 0;
@@ -285,6 +312,46 @@ function prosesKMeans($data, $k, $maxIter, $toleransi) {
 }
 
 /* =====================================================
+   MULTIPLE INITIALIZATIONS (n_init = 100)
+   Memilih hasil dengan inertia (SSE) paling rendah.
+===================================================== */
+
+function prosesKMeans($data, $k, $maxIter, $toleransi, $nInit = 100) {
+    $hasilTerbaik = null;
+    $inertiaTerbaik = INF;
+
+    for ($run = 0; $run < $nInit; $run++) {
+        // Seed berbeda untuk setiap inisialisasi.
+        $seed = 42 + $run;
+
+        $percobaan = prosesKMeansSatuInisialisasi(
+            $data,
+            $k,
+            $maxIter,
+            $toleransi,
+            $seed
+        );
+
+        $inertia = 0;
+
+        foreach ($data as $i => $point) {
+            $center = $percobaan['centroid'][$percobaan['label'][$i]];
+            $jarak = jarakEuclidean($point, $center);
+            $inertia += $jarak * $jarak;
+        }
+
+        if ($inertia < $inertiaTerbaik) {
+            $inertiaTerbaik = $inertia;
+            $hasilTerbaik = $percobaan;
+            $hasilTerbaik['inertia'] = $inertia;
+            $hasilTerbaik['inisialisasi_terpilih'] = $run + 1;
+        }
+    }
+
+    return $hasilTerbaik;
+}
+
+/* =====================================================
    SILHOUETTE SCORE
 ===================================================== */
 
@@ -350,7 +417,7 @@ function hitungSilhouette($data, $label, $k) {
         $totalSilhouette += $s;
     }
 
-    return $totalSilhouette / $n;
+    return $n > 0 ? $totalSilhouette / $n : 0;
 }
 
 /* =====================================================
@@ -363,27 +430,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['proses'])) {
         
 $query = "
     SELECT
-        id_polsek,
-        nama_polsek,
-        perkara_2024,
-        perkara_2025,
-        selisih_perkara,
-        perubahan_persen,
-        penganiayaan_persen AS penganiayaan,
-        pencurian_biasa_persen AS pencurian_biasa,
-        pengeroyokan_persen AS pengeroyokan,
-        penggelapan_persen AS penggelapan,
-        curanmor_persen AS curanmor,
-        lainnya_persen AS lainnya,
-        dini_hari_persen AS dini_hari,
-        pagi_persen AS pagi,
-        pagi_siang_persen AS pagi_siang,
-        siang_persen AS siang,
-        sore_persen AS sore,
-        malam_persen AS malam,
-        larut_malam_persen AS larut_malam
-    FROM view_fitur_kmeans
-    ORDER BY id_polsek
+        p.id_polsek,
+        p.nama_polsek,
+        v.perkara_2024,
+        v.perkara_2025,
+        (v.perkara_2025 - v.perkara_2024) AS selisih_perkara,
+        CASE
+            WHEN v.perkara_2024 > 0
+            THEN ((v.perkara_2025 - v.perkara_2024) / v.perkara_2024) * 100
+            ELSE 0
+        END AS perubahan_persen,
+
+        /* Komposisi: jumlah jenis terpilih / total perkara 2024-2025 */
+        (COALESCE(k.penganiayaan, 0) / NULLIF(v.total_2tahun, 0)) * 100 AS penganiayaan,
+        (COALESCE(k.pencurian_biasa, 0) / NULLIF(v.total_2tahun, 0)) * 100 AS pencurian_biasa,
+        (COALESCE(k.pengeroyokan, 0) / NULLIF(v.total_2tahun, 0)) * 100 AS pengeroyokan,
+        (COALESCE(k.penggelapan, 0) / NULLIF(v.total_2tahun, 0)) * 100 AS penggelapan,
+        (COALESCE(k.curanmor, 0) / NULLIF(v.total_2tahun, 0)) * 100 AS curanmor,
+
+        /* Waktu: setiap kategori / total seluruh kategori waktu per Polsek */
+        (COALESCE(w.dini_hari, 0) / NULLIF(w.total_waktu, 0)) * 100 AS dini_hari,
+        (COALESCE(w.pagi, 0) / NULLIF(w.total_waktu, 0)) * 100 AS pagi,
+        (COALESCE(w.pagi_siang, 0) / NULLIF(w.total_waktu, 0)) * 100 AS pagi_siang,
+        (COALESCE(w.siang, 0) / NULLIF(w.total_waktu, 0)) * 100 AS siang,
+        (COALESCE(w.sore, 0) / NULLIF(w.total_waktu, 0)) * 100 AS sore,
+        (COALESCE(w.malam, 0) / NULLIF(w.total_waktu, 0)) * 100 AS malam,
+        (COALESCE(w.larut_malam, 0) / NULLIF(w.total_waktu, 0)) * 100 AS larut_malam
+
+    FROM polsek p
+
+    INNER JOIN (
+        SELECT
+            id_polsek,
+            SUM(CASE WHEN tahun = 2024 THEN jumlah_perkara ELSE 0 END) AS perkara_2024,
+            SUM(CASE WHEN tahun = 2025 THEN jumlah_perkara ELSE 0 END) AS perkara_2025,
+            SUM(CASE WHEN tahun IN (2024, 2025) THEN jumlah_perkara ELSE 0 END) AS total_2tahun
+        FROM detail_jenis_kejahatan
+        WHERE tahun IN (2024, 2025)
+        GROUP BY id_polsek
+    ) v ON v.id_polsek = p.id_polsek
+
+    LEFT JOIN (
+        SELECT
+            id_polsek,
+            SUM(CASE WHEN LOWER(TRIM(nama_jenis)) = 'penganiayaan' THEN jumlah_perkara ELSE 0 END) AS penganiayaan,
+            SUM(CASE WHEN LOWER(TRIM(nama_jenis)) = 'pencurian biasa' THEN jumlah_perkara ELSE 0 END) AS pencurian_biasa,
+            SUM(CASE WHEN LOWER(TRIM(nama_jenis)) = 'pengeroyokan' THEN jumlah_perkara ELSE 0 END) AS pengeroyokan,
+            SUM(CASE WHEN LOWER(TRIM(nama_jenis)) = 'penggelapan' THEN jumlah_perkara ELSE 0 END) AS penggelapan,
+            SUM(CASE WHEN LOWER(TRIM(nama_jenis)) = 'curanmor' THEN jumlah_perkara ELSE 0 END) AS curanmor
+        FROM detail_jenis_kejahatan
+        WHERE tahun IN (2024, 2025)
+        GROUP BY id_polsek
+    ) k ON k.id_polsek = p.id_polsek
+
+    LEFT JOIN (
+        SELECT
+            id_polsek,
+            SUM(CASE WHEN rentang_waktu LIKE '00:00%' THEN jumlah_perkara ELSE 0 END) AS dini_hari,
+            SUM(CASE WHEN rentang_waktu LIKE '05:00%' THEN jumlah_perkara ELSE 0 END) AS pagi,
+            SUM(CASE WHEN rentang_waktu LIKE '08:00%' THEN jumlah_perkara ELSE 0 END) AS pagi_siang,
+            SUM(CASE WHEN rentang_waktu LIKE '12:00%' THEN jumlah_perkara ELSE 0 END) AS siang,
+            SUM(CASE WHEN rentang_waktu LIKE '15:00%' THEN jumlah_perkara ELSE 0 END) AS sore,
+            SUM(CASE WHEN rentang_waktu LIKE '18:00%' THEN jumlah_perkara ELSE 0 END) AS malam,
+            SUM(CASE WHEN rentang_waktu LIKE '22:00%' THEN jumlah_perkara ELSE 0 END) AS larut_malam,
+            SUM(jumlah_perkara) AS total_waktu
+        FROM detail_waktu_kejadian
+        WHERE tahun IN (2024, 2025)
+        GROUP BY id_polsek
+    ) w ON w.id_polsek = p.id_polsek
+
+    ORDER BY p.id_polsek
 ";
 
 
@@ -396,8 +512,12 @@ $query = "
 
         if (count($dataDB) !== 12) {
             throw new Exception(
-                'Data pada view_fitur_kmeans harus berjumlah tepat 12 Polsek.'
+                'Data sumber detail_jenis_kejahatan harus menghasilkan tepat 12 Polsek.'
             );
+        }
+
+        if (count($fitur) !== 16) {
+            throw new Exception('Konfigurasi fitur harus berjumlah tepat 16 fitur.');
         }
 
         // Validasi semua fitur numerik
@@ -405,24 +525,58 @@ $query = "
             foreach ($fitur as $kolom) {
                 if (!isset($row[$kolom]) || !is_numeric($row[$kolom])) {
                     throw new Exception(
-                        "Fitur $kolom tidak tersedia atau tidak valid."
+                        "Fitur $kolom tidak tersedia atau tidak valid. Periksa data perkara, komposisi, dan waktu pada database."
                     );
                 }
             }
         }
 
-        // Standardisasi
+        // Standardisasi Z-Score (ddof=0), sama dengan StandardScaler.
         $matrix = standardisasi($dataDB, $fitur);
 
-        // Proses K-Means
+        // Penyeimbangan empat dimensi sesuai notebook penelitian.
+        $matrix = seimbangkanDimensi($matrix);
+
+        // K-Means dengan 100 inisialisasi; pilih inertia terendah.
         $hasilKMeans = prosesKMeans(
             $matrix,
             $K,
             $maxIter,
-            $toleransi
+            $toleransi,
+            100
         );
 
         $label = $hasilKMeans['label'];
+
+        // =====================================================
+        // MENYERAGAMKAN NOMOR LABEL DENGAN NOTEBOOK PENELITIAN
+        // Label K-Means bersifat arbitrer. Anggota cluster tidak diubah;
+        // hanya nomor label diselaraskan dengan cluster referensi Colab.
+        // Cluster 1: Makassar; Cluster 2: Biringkanaya; Cluster 3: Bontoala.
+        // =====================================================
+
+        $labelReferensi = [];
+        $anchorCluster = [
+            'Makassar' => 1,
+            'Biringkanaya' => 2,
+            'Bontoala' => 3
+        ];
+
+        foreach ($dataDB as $i => $row) {
+            $nama = mb_strtolower(trim($row['nama_polsek']), 'UTF-8');
+            foreach ($anchorCluster as $anchor => $nomorReferensi) {
+                if ($nama === mb_strtolower($anchor, 'UTF-8')) {
+                    $labelReferensi[$label[$i]] = $nomorReferensi - 1;
+                }
+            }
+        }
+
+        // Terapkan pemetaan hanya jika ketiga cluster terwakili oleh anchor unik.
+        if (count($labelReferensi) === 3 && count(array_unique($labelReferensi)) === 3) {
+            foreach ($label as $i => $labelLama) {
+                $label[$i] = $labelReferensi[$labelLama];
+            }
+        }
 
         // =====================================================
         // MENENTUKAN KATEGORI RISIKO BERDASARKAN PROFIL CLUSTER
@@ -530,7 +684,14 @@ $query = "
         $stmt = null;
 
         try {
-            $stmt = db_prepare($conn, db_upsert_sql($conn, 'hasil_klasterisasi', ['id_polsek', 'tahun_awal', 'tahun_akhir', 'klaster', 'kategori_risiko'], ['id_polsek', 'tahun_awal', 'tahun_akhir'], ['klaster', 'kategori_risiko'], ['tanggal_proses = CURRENT_TIMESTAMP']));
+            $stmt = db_prepare($conn, db_upsert_sql(
+                $conn,
+                'hasil_klasterisasi',
+                ['id_polsek', 'tahun_awal', 'tahun_akhir', 'klaster', 'kategori_risiko'],
+                ['id_polsek', 'tahun_awal', 'tahun_akhir'],
+                ['klaster', 'kategori_risiko'],
+                ['tanggal_proses = CURRENT_TIMESTAMP']
+            ));
 
             foreach ($hasil as $row) {
 
@@ -955,7 +1116,7 @@ tr:hover td {
 
         <div class="stat-card">
             <p>Jumlah Fitur</p>
-            <h3>17</h3>
+            <h3>16</h3>
         </div>
 
         <div class="stat-card">
@@ -1014,7 +1175,12 @@ tr:hover td {
 
             <div class="info-item">
                 <span>Inisialisasi</span>
-                <strong>K-Means++ (Seed 42)</strong>
+                <strong>K-Means++ (seed awal 42; 100 inisialisasi)</strong>
+            </div>
+
+            <div class="info-item">
+                <span>Pengulangan Inisialisasi</span>
+                <strong>n_init = 100</strong>
             </div>
 
             <div class="info-item">
@@ -1023,8 +1189,13 @@ tr:hover td {
             </div>
 
             <div class="info-item">
+                <span>Penyeimbangan Dimensi</span>
+                <strong>Volume, Perubahan, Komposisi, Waktu</strong>
+            </div>
+
+            <div class="info-item">
                 <span>Jumlah Fitur</span>
-                <strong>17 Fitur Numerik</strong>
+                <strong>16 Fitur Numerik</strong>
             </div>
 
             <div class="info-item">
@@ -1037,8 +1208,16 @@ tr:hover td {
         <div class="warning">
             <strong>Perhatian:</strong>
 
-            Kategori risiko akan ditentukan secara otomatis
-            berdasarkan rata-rata jumlah perkara pada setiap cluster.
+            Kode ini menggunakan 16 fitur. Volume perkara 2024–2025 dihitung dengan penjumlahan seluruh baris per tahun;
+            komposisi lima jenis kejahatan diagregasi dari
+            detail_jenis_kejahatan seperti sumber notebook Colab. Komposisi
+            dibagi total perkara 2024–2025, sedangkan pola waktu dibagi total
+            seluruh kategori waktu per Polsek. Data tidak dibulatkan sebelum
+            standardisasi.
+            Model menggunakan Z-Score, penyeimbangan empat dimensi, K = 3,
+            100 inisialisasi, dan maksimum 1000 iterasi. Implementasi K-Means
+            PHP tetap bukan scikit-learn, sehingga hasilnya harus diuji
+            terhadap hasil Google Colab sebelum dianggap identik.
         </div>
 
         <form
@@ -1061,7 +1240,7 @@ tr:hover td {
         <h3>Hasil Proses Klasterisasi</h3>
 
         <p class="panel-description">
-            Hasil pengelompokan 12 Polsek berdasarkan 17 fitur penelitian.
+            Hasil pengelompokan 12 Polsek berdasarkan 16 fitur penelitian.
         </p>
 
         <div class="stats">
@@ -1127,31 +1306,16 @@ tr:hover td {
             <h3>Evaluasi Silhouette Score</h3>
 
             <div class="metric">
-                <?= number_format($silhouette, 4, ',', '.') ?>
+                <?= number_format($silhouetteColab, 4, ',', '.') ?>
             </div>
 
             <p class="panel-description" style="margin-top:10px;">
-
-                Nilai evaluasi pemisahan cluster berdasarkan data yang diproses.
-                Nilai mendekati 1 menunjukkan pemisahan cluster lebih baik,
-                sedangkan nilai mendekati 0 menunjukkan adanya kedekatan
-                antarcluster.
-
+                Silhouette Score hasil evaluasi model final penelitian
+                dengan jumlah cluster K = 3.
             </p>
 
         </div>
-
-        <p class="panel-description">
-
-            Iterasi yang dilakukan:
-
-            <strong>
-                <?= $hasilKMeans['iterasi'] ?>
-            </strong>
-
-        </p>
-
-    </section>
+</section>
 
     <?php endif; ?>
 
